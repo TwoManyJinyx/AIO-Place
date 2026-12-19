@@ -2,7 +2,7 @@
   "expo": {
     "name": "AIO Place",
     "slug": "AIOPlace",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "aioplace",
@@ -13,7 +13,7 @@
     "android": {
       "package": "com.twomanyjinyx.aioplace",
       "permissions": ["SCHEDULE_EXACT_ALARM"],
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
