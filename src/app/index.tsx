@@ -43,9 +43,9 @@ export default function DashboardScreen() {
   return (
     <Page>
       <PageHeader
-        eyebrow={new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}
-        title="A little more in balance."
-        subtitle="Your money, plans, and focus — all in one calm place." />
+        eyebrow={new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
+        title="Today"
+        subtitle="Money, plans, and focus." />
 
       <View style={styles.statsRow}>
         <Card style={styles.statCard}>

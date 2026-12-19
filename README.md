@@ -6,8 +6,10 @@ AIO Place brings savings goals, a calendar, and focus tools together in one pers
 
 ## Features
 
-- Track multiple savings funds with custom targets, contributions, progress, deadlines, and a pinned goal.
-- Plan events on a real month calendar, link calendar dates to fund deadlines, and mark items complete.
+- Track savings funds with custom targets, contributions, progress, deadlines, and a pinned goal. Choose an icon for each goal and organize goals into named, collapsible groups.
+- Edit or delete goals and events, and add or withdraw savings without taking out more than a fund holds.
+- Plan events on a real month calendar, set times with hour, minute, and AM/PM controls, link dates to fund deadlines, and mark items complete.
+- Opt in to a reminder ten minutes before a plan and a separate alert at its start time. Muting the early reminder does not cancel the start alert. Android may require notification and exact-alarm access in Settings; alerts still follow system sound and Do Not Disturb settings.
 - Use a configurable focus timer or stopwatch, with pause/resume and lap timing.
 - See total savings, today's agenda, pinned-goal progress, and focus status from the dashboard.
 - Keep your data on this device with AsyncStorage. Data is not synced to an account or cloud service.
@@ -36,16 +38,9 @@ cd android
 
 Install the self-contained APK at `android/app/build/outputs/apk/release/app-release.apk`. A debug APK skips bundling JavaScript and requires Metro to be running, so it will remain on the splash screen when installed by itself. The generated release build uses the local debug key for convenient testing and updates; configure a private release keystore before distributing through Google Play.
 
-## Planned Things
+## Planned things
 
-- Adding a optional schedule to the focus timer
-- Adding the ability to change the currency of your money
-- Adding the ability to subtract your funds (just incase you get a little to impulsive playing that one arcade game)
-- Adding the ability to add an input on how much exactly you want to add to your funds
-- Adding a widget system
-- Adding a notification system
-- Improve the UI (might make a poll in my discord server for a specific theme)
-- More features to improve your day to day life
-- Remove some bugs. P.S There's a lot.
+- Optional scheduling for focus sessions.
+- Widgets, additional notification controls, and further accessibility and interface improvements.
 
 If you want to recommend a feature you want to implement in this. Please pm me in discord @musicbyjinyx

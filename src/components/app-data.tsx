@@ -7,8 +7,28 @@ export type FundGoal = {
   target: number;
   saved: number;
   color: string;
+  icon?: GoalIconId;
+  groupId?: string;
   pinned: boolean;
   deadline?: string;
+};
+
+export type GoalIconId =
+  | 'target'
+  | 'home'
+  | 'devices'
+  | 'laptop'
+  | 'flight'
+  | 'car'
+  | 'school'
+  | 'health'
+  | 'shopping'
+  | 'savings';
+
+export type GoalGroup = {
+  id: string;
+  name: string;
+  collapsed: boolean;
 };
 
 export type ScheduleItem = {
@@ -31,19 +51,33 @@ export type FocusSession = {
 
 type AppState = {
   goals: FundGoal[];
+  goalGroups: GoalGroup[];
   schedule: ScheduleItem[];
   focus: FocusSession;
+  scheduleAlertsEnabled: boolean;
 };
 
 type AppData = AppState & {
   ready: boolean;
   storageError: string | null;
+  notificationError: string | null;
   retryStorage: () => void;
+  setNotificationError: (message: string | null) => void;
+  setScheduleAlertsEnabled: (enabled: boolean) => void;
   addGoal: (goal: Omit<FundGoal, 'id' | 'saved' | 'pinned'>) => void;
+  updateGoal: (goalId: string, updates: Partial<Pick<FundGoal, 'name' | 'target' | 'color' | 'icon' | 'groupId' | 'deadline'>>) => void;
+  deleteGoal: (goalId: string) => void;
+  addGoalGroup: (name: string) => void;
+  renameGoalGroup: (groupId: string, name: string) => void;
+  toggleGoalGroupCollapsed: (groupId: string) => void;
+  deleteGoalGroup: (groupId: string) => void;
   addContribution: (goalId: string, amount: number) => void;
+  adjustGoalBalance: (goalId: string, amount: number) => void;
   togglePinned: (goalId: string) => void;
   updateGoalDeadline: (goalId: string, deadline: string, time: string) => void;
   addScheduleItem: (item: Omit<ScheduleItem, 'id' | 'done'>) => void;
+  updateScheduleItem: (itemId: string, updates: Partial<Pick<ScheduleItem, 'title' | 'date' | 'time'>>) => void;
+  deleteScheduleItem: (itemId: string) => void;
   toggleScheduleItem: (itemId: string) => void;
   updateFocus: (focus: FocusSession) => void;
 };
@@ -53,10 +87,12 @@ const STORAGE_KEY = 'daymark.app-state.v1';
 const today = new Date();
 const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 const initialState: AppState = {
+  scheduleAlertsEnabled: false,
+  goalGroups: [],
   goals: [
-    { id: 'emergency', name: 'Emergency fund', target: 8000, saved: 4250, color: '#286B58', pinned: true, deadline: '2027-06-30' },
-    { id: 'travel', name: 'Summer in Japan', target: 3200, saved: 1860, color: '#D3945C', pinned: false },
-    { id: 'home', name: 'New home setup', target: 5000, saved: 950, color: '#7886A6', pinned: false },
+    { id: 'emergency', name: 'Emergency fund', target: 8000, saved: 4250, color: '#286B58', icon: 'savings', pinned: true, deadline: '2027-06-30' },
+    { id: 'travel', name: 'Summer in Japan', target: 3200, saved: 1860, color: '#D3945C', icon: 'flight', pinned: false },
+    { id: 'home', name: 'New home setup', target: 5000, saved: 950, color: '#7886A6', icon: 'home', pinned: false },
   ],
   schedule: [
     { id: 'budget-checkin', title: 'Review your weekly budget', date: todayKey, time: '09:30', type: 'event', done: false },
@@ -65,6 +101,52 @@ const initialState: AppState = {
   ],
   focus: { mode: null, durationMs: 25 * 60 * 1000, elapsedMs: 0, runningSince: null, lastSession: null },
 };
+
+function updateGoalState(
+  current: AppState,
+  goalId: string,
+  updates: Partial<Pick<FundGoal, 'name' | 'target' | 'color' | 'icon' | 'groupId' | 'deadline'>>,
+  deadlineTime?: string,
+): AppState {
+  const goal = current.goals.find((item) => item.id === goalId);
+  if (!goal) return current;
+
+  const updatedGoal = { ...goal, ...updates };
+  const updatesDeadline = Object.prototype.hasOwnProperty.call(updates, 'deadline');
+  let schedule = current.schedule;
+
+  if (updatesDeadline) {
+    const linkedDeadlines = schedule.filter((item) => item.type === 'deadline' && item.goalId === goalId);
+    schedule = schedule.filter((item) => item.type !== 'deadline' || item.goalId !== goalId);
+    if (updatedGoal.deadline) {
+      const existing = linkedDeadlines[0];
+      schedule = [
+        ...schedule,
+        {
+          id: existing?.id ?? `${goalId}-deadline`,
+          title: `${updatedGoal.name} deadline`,
+          date: updatedGoal.deadline,
+          time: deadlineTime ?? existing?.time ?? '12:00',
+          type: 'deadline',
+          goalId,
+          done: existing?.done ?? false,
+        },
+      ];
+    }
+  } else if (updates.name !== undefined) {
+    schedule = schedule.map((item) =>
+      item.type === 'deadline' && item.goalId === goalId
+        ? { ...item, title: `${updatedGoal.name} deadline` }
+        : item,
+    );
+  }
+
+  return {
+    ...current,
+    goals: current.goals.map((item) => item.id === goalId ? updatedGoal : item),
+    schedule,
+  };
+}
 
 function isAppState(value: unknown): value is AppState {
   if (!value || typeof value !== 'object') return false;
@@ -78,8 +160,18 @@ function isAppState(value: unknown): value is AppState {
       Number.isFinite(goal.target) && goal.target > 0 &&
       Number.isFinite(goal.saved) && goal.saved >= 0 &&
       typeof goal.color === 'string' &&
+      (goal.icon === undefined || ['target', 'home', 'devices', 'laptop', 'flight', 'car', 'school', 'health', 'shopping', 'savings'].includes(goal.icon)) &&
+      (goal.groupId === undefined || typeof goal.groupId === 'string') &&
       typeof goal.pinned === 'boolean',
     ) &&
+    (candidate.goalGroups === undefined ||
+      (Array.isArray(candidate.goalGroups) &&
+        candidate.goalGroups.every((group) =>
+          !!group &&
+          typeof group.id === 'string' &&
+          typeof group.name === 'string' &&
+          (group.collapsed === undefined || typeof group.collapsed === 'boolean'),
+        ))) &&
     Array.isArray(candidate.schedule) &&
     candidate.schedule.every((item) =>
       !!item &&
@@ -90,6 +182,7 @@ function isAppState(value: unknown): value is AppState {
       (item.type === 'event' || item.type === 'deadline') &&
       typeof item.done === 'boolean',
     ) &&
+    (candidate.scheduleAlertsEnabled === undefined || typeof candidate.scheduleAlertsEnabled === 'boolean') &&
     !!candidate.focus &&
     (candidate.focus.mode === null || candidate.focus.mode === 'timer' || candidate.focus.mode === 'stopwatch') &&
     Number.isFinite(candidate.focus.durationMs) &&
@@ -108,6 +201,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [canPersist, setCanPersist] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
@@ -118,7 +212,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         if (stored) {
           const parsed: unknown = JSON.parse(stored);
           if (!isAppState(parsed)) throw new Error('Saved AIO Place data has an invalid shape.');
-          setState(parsed);
+          setState({
+            ...parsed,
+            goals: parsed.goals.map((goal) => ({ ...goal, icon: goal.icon ?? 'target' })),
+            goalGroups: parsed.goalGroups ?? [],
+            scheduleAlertsEnabled: parsed.scheduleAlertsEnabled ?? false,
+          });
         }
         setCanPersist(true);
       })
@@ -147,6 +246,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       ...state,
       ready,
       storageError,
+      notificationError,
+      setNotificationError,
+      setScheduleAlertsEnabled: (enabled) => {
+        setNotificationError(null);
+        setState((current) => ({ ...current, scheduleAlertsEnabled: enabled }));
+      },
       retryStorage: () => {
         if (!canPersist) {
           setReady(false);
@@ -187,6 +292,51 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           };
         });
       },
+      updateGoal: (goalId, updates) =>
+        setState((current) => updateGoalState(current, goalId, updates)),
+      deleteGoal: (goalId) =>
+        setState((current) => {
+          const remainingGoals = current.goals.filter((goal) => goal.id !== goalId);
+          const removedGoal = current.goals.find((goal) => goal.id === goalId);
+          if (!removedGoal) return current;
+          const goals = removedGoal.pinned
+            ? remainingGoals.map((goal, index) => index === 0 ? { ...goal, pinned: true } : goal)
+            : remainingGoals;
+          return {
+            ...current,
+            goals,
+            schedule: current.schedule.filter((item) => item.goalId !== goalId),
+          };
+        }),
+      addGoalGroup: (name) => {
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setState((current) => ({
+          ...current,
+          goalGroups: [...current.goalGroups, { id, name, collapsed: false }],
+        }));
+      },
+      renameGoalGroup: (groupId, name) =>
+        setState((current) => ({
+          ...current,
+          goalGroups: current.goalGroups.map((group) =>
+            group.id === groupId ? { ...group, name } : group,
+          ),
+        })),
+      toggleGoalGroupCollapsed: (groupId) =>
+        setState((current) => ({
+          ...current,
+          goalGroups: current.goalGroups.map((group) =>
+            group.id === groupId ? { ...group, collapsed: !group.collapsed } : group,
+          ),
+        })),
+      deleteGoalGroup: (groupId) =>
+        setState((current) => ({
+          ...current,
+          goalGroups: current.goalGroups.filter((group) => group.id !== groupId),
+          goals: current.goals.map((goal) =>
+            goal.groupId === groupId ? { ...goal, groupId: undefined } : goal,
+          ),
+        })),
       addContribution: (goalId, amount) =>
         setState((current) => ({
           ...current,
@@ -194,34 +344,24 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             goal.id === goalId ? { ...goal, saved: goal.saved + amount } : goal,
           ),
         })),
+      adjustGoalBalance: (goalId, amount) =>
+        setState((current) => {
+          const goal = current.goals.find((item) => item.id === goalId);
+          if (!goal || !Number.isFinite(amount) || amount === 0 || goal.saved + amount < 0) return current;
+          return {
+            ...current,
+            goals: current.goals.map((item) =>
+              item.id === goalId ? { ...item, saved: item.saved + amount } : item,
+            ),
+          };
+        }),
       togglePinned: (goalId) =>
         setState((current) => ({
           ...current,
           goals: current.goals.map((goal) => ({ ...goal, pinned: goal.id === goalId })),
         })),
-      updateGoalDeadline: (goalId, deadline, time) => {
-        const id = `${goalId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        setState((current) => {
-          const goal = current.goals.find((item) => item.id === goalId);
-          if (!goal) return current;
-          return {
-            ...current,
-            goals: current.goals.map((item) => item.id === goalId ? { ...item, deadline } : item),
-            schedule: [
-              ...current.schedule.filter((item) => item.type !== 'deadline' || item.goalId !== goalId),
-              {
-                id,
-                title: `${goal.name} deadline`,
-                date: deadline,
-                time,
-                type: 'deadline',
-                goalId,
-                done: false,
-              },
-            ],
-          };
-        });
-      },
+      updateGoalDeadline: (goalId, deadline, time) =>
+        setState((current) => updateGoalState(current, goalId, { deadline }, time)),
       addScheduleItem: (item) => {
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         setState((current) => ({
@@ -229,6 +369,26 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           schedule: [...current.schedule, { ...item, id, done: false }],
         }));
       },
+      updateScheduleItem: (itemId, updates) =>
+        setState((current) => ({
+          ...current,
+          schedule: current.schedule.map((item) =>
+            item.id === itemId && item.type === 'event' ? { ...item, ...updates } : item,
+          ),
+        })),
+      deleteScheduleItem: (itemId) =>
+        setState((current) => {
+          const item = current.schedule.find((entry) => entry.id === itemId);
+          if (!item) return current;
+          if (item.type === 'deadline' && item.goalId) {
+            return updateGoalState(
+              { ...current, schedule: current.schedule.filter((entry) => entry.id !== itemId) },
+              item.goalId,
+              { deadline: undefined },
+            );
+          }
+          return { ...current, schedule: current.schedule.filter((entry) => entry.id !== itemId) };
+        }),
       toggleScheduleItem: (itemId) =>
         setState((current) => ({
           ...current,
@@ -238,7 +398,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         })),
       updateFocus: (focus) => setState((current) => ({ ...current, focus })),
     }),
-    [canPersist, ready, state, storageError],
+    [canPersist, notificationError, ready, state, storageError],
   );
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;

@@ -2,7 +2,7 @@
   "expo": {
     "name": "AIO Place",
     "slug": "AIOPlace",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "aioplace",
@@ -12,7 +12,8 @@
     },
     "android": {
       "package": "com.twomanyjinyx.aioplace",
-      "versionCode": 3,
+      "permissions": ["SCHEDULE_EXACT_ALARM"],
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -34,7 +35,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,28 +1,125 @@
-import { NativeTabs } from 'expo-router/unstable-native-tabs';
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { TabList, TabSlot, TabTrigger, TabTriggerSlotProps, Tabs } from 'expo-router/ui';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { palette } from '@/components/app-ui';
+
+const links = [
+  { name: 'home', href: '/', label: 'Home', icon: { ios: 'house.fill', android: 'home', web: 'home' } },
+  { name: 'money', href: '/money-tracking', label: 'Money', icon: { ios: 'chart.pie.fill', android: 'savings', web: 'savings' } },
+  { name: 'schedule', href: '/schedule', label: 'Plan', icon: { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' } },
+  { name: 'focus', href: '/focus', label: 'Focus', icon: { ios: 'timer', android: 'timer', web: 'timer' } },
+] as const;
 
 export default function AppTabs() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'unspecified' ? 'light' : scheme];
+  const width = useWindowDimensions().width;
+  const insets = useSafeAreaInsets();
+  const wide = width >= 700;
 
   return (
-    <NativeTabs
-      backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
-      <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="money-tracking">
-        <NativeTabs.Trigger.Label>Money</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="schedule">
-        <NativeTabs.Trigger.Label>Schedule</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="focus">
-        <NativeTabs.Trigger.Label>Focus</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-    </NativeTabs>
+    <Tabs>
+      {wide ? navigationBar(true, insets.bottom) : null}
+      <TabSlot style={styles.slot} />
+      {!wide ? navigationBar(false, insets.bottom) : null}
+    </Tabs>
   );
 }
+
+function navigationBar(wide: boolean, bottomInset: number) {
+  return (
+    <TabList asChild>
+      <View style={StyleSheet.flatten([styles.nav, wide ? styles.topNav : styles.bottomNav, !wide && { paddingBottom: Math.max(8, bottomInset) }])}>
+        {wide ? (
+          <View style={styles.brand}>
+            <View style={styles.brandMark}><Text style={styles.brandGlyph}>A</Text></View>
+            <Text style={styles.brandName}>AIO Place</Text>
+          </View>
+        ) : null}
+        {links.map((link) => (
+          <TabTrigger key={link.name} name={link.name} href={link.href} asChild>
+            <NavigationLink icon={link.icon} label={link.label} wide={wide} />
+          </TabTrigger>
+        ))}
+      </View>
+    </TabList>
+  );
+}
+
+function NavigationLink({
+  icon,
+  label,
+  wide,
+  isFocused,
+  ...props
+}: TabTriggerSlotProps & {
+  icon: (typeof links)[number]['icon'];
+  label: string;
+  wide: boolean;
+}) {
+  return (
+    <Pressable
+      {...props}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isFocused }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [
+        styles.link,
+        wide ? styles.topLink : styles.bottomLink,
+        isFocused && (wide ? styles.activeTopLink : styles.activeBottomLink),
+        pressed && styles.pressed,
+      ]}>
+      <SymbolView
+        name={icon}
+        tintColor={isFocused ? palette.green : palette.muted}
+        size={wide ? 18 : 20}
+      />
+      <Text style={[styles.linkText, wide && styles.topLinkText, isFocused && styles.activeText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  nav: {
+    backgroundColor: '#FFFFFF',
+    zIndex: 2,
+  },
+  topNav: {
+    width: '100%',
+    maxWidth: 1120,
+    minHeight: 64,
+    paddingHorizontal: 24,
+    paddingVertical: 8,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.line,
+  },
+  bottomNav: {
+    width: '100%',
+    minHeight: 61,
+    paddingTop: 7,
+    paddingHorizontal: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderTopWidth: 1,
+    borderTopColor: palette.line,
+    elevation: 10,
+  },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 9, marginRight: 'auto' },
+  brandMark: { width: 30, height: 30, borderRadius: 9, backgroundColor: palette.green, alignItems: 'center', justifyContent: 'center' },
+  brandGlyph: { color: '#FFFFFF', fontSize: 19, lineHeight: 23, fontWeight: '700' },
+  brandName: { color: palette.ink, fontSize: 16, fontWeight: '800', letterSpacing: -0.3 },
+  link: { minHeight: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  topLink: { flexDirection: 'row', gap: 7, paddingHorizontal: 12 },
+  bottomLink: { flex: 1, gap: 3, paddingHorizontal: 4, paddingVertical: 3 },
+  activeTopLink: { backgroundColor: palette.paleGreen },
+  activeBottomLink: { backgroundColor: '#F0F6F1' },
+  linkText: { color: palette.muted, fontSize: 10, fontWeight: '600' },
+  topLinkText: { fontSize: 12 },
+  activeText: { color: palette.green, fontWeight: '800' },
+  slot: { flex: 1, backgroundColor: palette.paper },
+  pressed: { opacity: 0.72 },
+});
