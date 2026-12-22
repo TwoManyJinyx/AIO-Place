@@ -1,53 +1,29 @@
 import { SymbolView } from 'expo-symbols';
+import { Link } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Linking, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ScheduleItem, useAppData } from '@/components/app-data';
-import { ActionButton, AppLoading, AppStorageError, Card, EmptyState, Page, PageHeader, palette } from '@/components/app-ui';
+import { ActionButton, AppLoading, AppStorageError, Card, EmptyState, Page, PageHeader, palette, useThemedStyles } from '@/components/app-ui';
+import { displayScheduleTime, getScheduleTimeParts, isValidScheduleDate, ScheduleDateTimeFields, toStoredScheduleTime } from '@/components/schedule-fields';
 import { openExactAlarmSettings, requestScheduleAlertPermission } from '@/components/schedule-notifications';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+function scheduleColor(type: ScheduleItem['type']) {
+  if (type === 'deadline') return palette.orange;
+  if (type === 'note' || type === 'task') return '#7886A6';
+  return palette.green;
+}
+
 function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function displayTime(time: string) {
-  const [hours, minutes] = time.split(':').map(Number);
-  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
-
-function getTimeParts(time: string) {
-  const [hours, minutes] = time.split(':').map(Number);
-  return {
-    hour: String(hours % 12 || 12).padStart(2, '0'),
-    minute: String(minutes).padStart(2, '0'),
-    period: hours >= 12 ? 'PM' as const : 'AM' as const,
-  };
-}
-
-function toStoredTime(hourText: string, minuteText: string, period: 'AM' | 'PM') {
-  if (!/^\d{1,2}$/.test(hourText) || !/^\d{1,2}$/.test(minuteText)) return null;
-  const hour = Number(hourText);
-  const minute = Number(minuteText);
-  if (hour < 1 || hour > 12 || minute < 0 || minute > 59) return null;
-  const hours24 = (hour % 12) + (period === 'PM' ? 12 : 0);
-  return `${String(hours24).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-}
-
-function isValidDateKey(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
 }
 
 export default function ScheduleScreen() {
   const {
     schedule,
     goals,
+    taskGroups,
     addScheduleItem,
     updateScheduleItem,
     deleteScheduleItem,
@@ -61,6 +37,7 @@ export default function ScheduleScreen() {
     storageError,
     retryStorage,
   } = useAppData();
+  const styles = useThemedStyles(baseStyles);
   const today = new Date();
   const [month, setMonth] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState(dateKey(today));
@@ -115,7 +92,7 @@ export default function ScheduleScreen() {
   function openEditItem(item: ScheduleItem) {
     setEditingItem(item);
     setTitle(item.title);
-    const timeParts = getTimeParts(item.time);
+    const timeParts = getScheduleTimeParts(item.time);
     setHour(timeParts.hour);
     setMinute(timeParts.minute);
     setPeriod(timeParts.period);
@@ -137,11 +114,11 @@ export default function ScheduleScreen() {
   }
 
   function saveItem() {
-    if (!isValidDateKey(draftDate)) {
+    if (!isValidScheduleDate(draftDate)) {
       setError('Use a real date in YYYY-MM-DD format.');
       return;
     }
-    const time = toStoredTime(hour, minute, period);
+    const time = toStoredScheduleTime(hour, minute, period);
     if (!time) {
       setError('Enter an hour from 1–12 and minutes from 00–59.');
       return;
@@ -302,7 +279,7 @@ export default function ScheduleScreen() {
                   <Text style={[styles.dayNumber, !inMonth && styles.outsideMonth, isToday && styles.todayNumber, isSelected && styles.selectedNumber]}>{date.getDate()}</Text>
                   <View style={styles.markers}>
                     {markers.slice(0, 3).map((item) => (
-                      <View key={item.id} style={[styles.marker, { backgroundColor: item.type === 'deadline' ? palette.orange : palette.green }]} />
+                      <View key={item.id} style={[styles.marker, { backgroundColor: scheduleColor(item.type) }]} />
                     ))}
                   </View>
                 </Pressable>
@@ -312,6 +289,7 @@ export default function ScheduleScreen() {
           <View style={styles.legend}>
             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: palette.green }]} /><Text style={styles.legendText}>Event</Text></View>
             <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: palette.orange }]} /><Text style={styles.legendText}>Goal deadline</Text></View>
+            <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: '#7886A6' }]} /><Text style={styles.legendText}>Task / note</Text></View>
           </View>
         </Card>
 
@@ -329,15 +307,26 @@ export default function ScheduleScreen() {
             <View style={styles.eventList}>
               {selectedItems.map((item) => (
                 <View key={item.id} style={styles.eventItem}>
-                  <View style={[styles.eventRail, { backgroundColor: item.type === 'deadline' ? palette.orange : palette.green }]} />
-                  <Pressable
-                    onPress={() => toggleScheduleItem(item.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${item.done ? 'Reopen' : 'Complete'} ${item.title}`}
-                    style={styles.eventContent}>
-                    <Text style={[styles.eventTime, item.done && styles.doneText]}>{displayTime(item.time)}</Text>
-                    <Text style={[styles.eventTitle, item.done && styles.doneText]} numberOfLines={2}>{item.title}</Text>
-                  </Pressable>
+                  <View style={[styles.eventRail, { backgroundColor: scheduleColor(item.type) }]} />
+                  {item.type === 'note' && item.noteId ? (
+                    <Link href={{ pathname: '/note-editor', params: { noteId: item.noteId, returnTo: '/schedule' } }} asChild>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Open note ${item.title}`} style={styles.eventContent}>
+                        <Text style={styles.eventTime}>{displayScheduleTime(item.time)} · NOTE</Text>
+                        <Text style={styles.eventTitle} numberOfLines={2}>{item.title}</Text>
+                      </Pressable>
+                    </Link>
+                  ) : (
+                    <Pressable
+                      onPress={() => toggleScheduleItem(item.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.done ? 'Reopen' : 'Complete'} ${item.title}`}
+                      style={styles.eventContent}>
+                      <Text style={[styles.eventTime, item.done && styles.doneText]}>
+                        {displayScheduleTime(item.time)}{item.type === 'task' ? ` · ${taskGroups.find((group) => group.id === item.taskGroupId)?.name ?? 'TASK'}` : ''}
+                      </Text>
+                      <Text style={[styles.eventTitle, item.done && styles.doneText]} numberOfLines={2}>{item.title}</Text>
+                    </Pressable>
+                  )}
                   <Pressable
                     onPress={() => showItemActions(item)}
                     accessibilityRole="button"
@@ -345,14 +334,20 @@ export default function ScheduleScreen() {
                     style={styles.itemMenu}>
                     <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} tintColor={palette.muted} size={19} />
                   </Pressable>
-                  <Pressable
-                    onPress={() => toggleScheduleItem(item.id)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: item.done }}
-                    accessibilityLabel={item.done ? 'Mark incomplete' : 'Mark complete'}
-                    style={[styles.eventCheck, item.done && styles.eventCheckDone]}>
-                    {item.done ? <Text style={styles.eventCheckmark}>✓</Text> : null}
-                  </Pressable>
+                  {item.type === 'note' ? (
+                    <View style={styles.noteIndicator}>
+                      <SymbolView name={{ ios: 'note.text', android: 'sticky_note_2', web: 'sticky_note_2' }} tintColor="#7886A6" size={17} />
+                    </View>
+                  ) : (
+                    <Pressable
+                      onPress={() => toggleScheduleItem(item.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: item.done }}
+                      accessibilityLabel={item.done ? 'Mark incomplete' : 'Mark complete'}
+                      style={[styles.eventCheck, item.done && styles.eventCheckDone]}>
+                      {item.done ? <Text style={styles.eventCheckmark}>✓</Text> : null}
+                    </Pressable>
+                  )}
                 </View>
               ))}
             </View>
@@ -368,7 +363,7 @@ export default function ScheduleScreen() {
             <View style={styles.modalHeader}>
               <View>
                 <Text style={styles.calendarEyebrow}>{editingItem ? 'EDIT ITEM' : 'NEW ITEM'}</Text>
-                <Text style={styles.modalTitle}>{editingItem?.type === 'deadline' ? 'Goal deadline' : editingItem ? 'Update your event' : 'Add to your agenda'}</Text>
+                <Text style={styles.modalTitle}>{editingItem?.type === 'deadline' ? 'Goal deadline' : editingItem ? `Update ${editingItem.type}` : 'Add to your agenda'}</Text>
               </View>
               <Pressable onPress={closeModal} accessibilityLabel="Close"><Text style={styles.close}>×</Text></Pressable>
             </View>
@@ -397,48 +392,16 @@ export default function ScheduleScreen() {
                 <TextInput value={title} onChangeText={setTitle} placeholder="e.g. Review monthly budget" placeholderTextColor="#A0AAA4" style={styles.input} maxLength={70} />
               </>
             ) : null}
-            <Text style={styles.fieldLabel}>Date <Text style={styles.optional}>(YYYY-MM-DD)</Text></Text>
-            <TextInput value={draftDate} onChangeText={setDraftDate} placeholder="2026-12-31" style={styles.input} />
-            <Text style={styles.fieldLabel}>Time</Text>
-            <View style={styles.timePicker}>
-              <View style={styles.timePart}>
-                <Text style={styles.timePartLabel}>Hour</Text>
-                <TextInput
-                  accessibilityLabel="Hour"
-                  value={hour}
-                  onChangeText={setHour}
-                  placeholder="09"
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  style={styles.timeInput}
-                />
-              </View>
-              <Text style={styles.timeColon}>:</Text>
-              <View style={styles.timePart}>
-                <Text style={styles.timePartLabel}>Minute</Text>
-                <TextInput
-                  accessibilityLabel="Minute"
-                  value={minute}
-                  onChangeText={setMinute}
-                  placeholder="00"
-                  keyboardType="number-pad"
-                  maxLength={2}
-                  style={styles.timeInput}
-                />
-              </View>
-              <View style={styles.periodChoices}>
-                {(['AM', 'PM'] as const).map((value) => (
-                  <Pressable
-                    key={value}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: period === value }}
-                    onPress={() => setPeriod(value)}
-                    style={[styles.periodChoice, period === value && styles.periodChoiceSelected]}>
-                    <Text style={[styles.periodText, period === value && styles.periodTextSelected]}>{value}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </View>
+            <ScheduleDateTimeFields
+              date={draftDate}
+              hour={hour}
+              minute={minute}
+              period={period}
+              onDateChange={setDraftDate}
+              onHourChange={setHour}
+              onMinuteChange={setMinute}
+              onPeriodChange={setPeriod}
+            />
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <ActionButton
               label={editingItem ? 'Save changes' : linkedGoal ? 'Set goal deadline' : 'Add event'}
@@ -462,7 +425,11 @@ export default function ScheduleScreen() {
                 <Text style={styles.deadlineNote}>
                   {menuItem?.type === 'deadline'
                     ? 'This also clears the linked goal deadline.'
-                    : 'This schedule item will be permanently removed.'}
+                    : menuItem?.type === 'task'
+                      ? 'This removes the task due date but keeps the task in its list.'
+                      : menuItem?.type === 'note'
+                        ? 'This removes the calendar reminder but keeps the note.'
+                        : 'This schedule item will be permanently removed.'}
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -494,7 +461,7 @@ export default function ScheduleScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   alertCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   alertIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: palette.paleGreen, alignItems: 'center', justifyContent: 'center' },
   alertCopy: { flex: 1, gap: 3 },
@@ -549,6 +516,7 @@ const styles = StyleSheet.create({
   eventCheck: { width: 19, height: 19, borderRadius: 7, borderWidth: 1.5, borderColor: '#CED6D1', alignItems: 'center', justifyContent: 'center' },
   eventCheckDone: { backgroundColor: palette.green, borderColor: palette.green },
   eventCheckmark: { color: palette.white, fontSize: 11, fontWeight: '800' },
+  noteIndicator: { width: 28, height: 30, alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(27, 40, 35, .45)', justifyContent: 'center', alignItems: 'center', padding: 18 },
   modalCard: { width: '100%', maxWidth: 450, backgroundColor: palette.white, borderRadius: 21, padding: 21, gap: 11 },
   actionCard: { width: '100%', maxWidth: 360, backgroundColor: palette.white, borderRadius: 20, padding: 21, gap: 12 },
@@ -558,16 +526,6 @@ const styles = StyleSheet.create({
   fieldLabel: { color: palette.ink, fontSize: 12, fontWeight: '700', marginTop: 2 },
   optional: { color: palette.muted, fontWeight: '400' },
   input: { height: 44, borderWidth: 1, borderColor: palette.line, backgroundColor: '#FBFCFA', borderRadius: 11, paddingHorizontal: 13, color: palette.ink, fontSize: 14 },
-  timePicker: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  timePart: { gap: 5 },
-  timePartLabel: { color: palette.muted, fontSize: 9, fontWeight: '700' },
-  timeInput: { width: 58, height: 42, borderWidth: 1, borderColor: palette.line, backgroundColor: '#FBFCFA', borderRadius: 10, textAlign: 'center', color: palette.ink, fontSize: 17, fontWeight: '700', padding: 0 },
-  timeColon: { color: palette.ink, fontSize: 20, fontWeight: '700', marginBottom: 9 },
-  periodChoices: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 3, borderRadius: 10, backgroundColor: '#F1F4F1', marginLeft: 2 },
-  periodChoice: { minWidth: 43, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  periodChoiceSelected: { backgroundColor: palette.green },
-  periodText: { color: palette.muted, fontSize: 11, fontWeight: '700' },
-  periodTextSelected: { color: palette.white },
   goalOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   goalOption: { backgroundColor: '#F4F6F3', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
   selectedOption: { backgroundColor: palette.paleGreen },

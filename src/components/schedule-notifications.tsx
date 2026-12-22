@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { ScheduleItem, useAppData } from '@/components/app-data';
 
 const CHANNEL_ID = 'schedule-alerts';
@@ -80,7 +80,15 @@ export async function openExactAlarmSettings() {
 
 async function syncScheduleAlerts(schedule: ScheduleItem[], enabled: boolean) {
   await Notifications.cancelAllScheduledNotificationsAsync();
-  if (!enabled) return;
+  if (!enabled) {
+    if (Platform.OS === 'android') {
+      const alarmModule = NativeModules.PersistentAlarmModule;
+      if (alarmModule && typeof alarmModule.syncAlarms === 'function') {
+        await alarmModule.syncAlarms([]);
+      }
+    }
+    return;
+  }
 
   const permissions = await Notifications.getPermissionsAsync();
   if (!permissions.granted) {
@@ -93,6 +101,18 @@ async function syncScheduleAlerts(schedule: ScheduleItem[], enabled: boolean) {
     .filter((item) => !item.done && getScheduleDate(item).getTime() > now)
     .sort((a, b) => getScheduleDate(a).getTime() - getScheduleDate(b).getTime())
     .slice(0, MAX_ALERTED_EVENTS);
+
+  if (Platform.OS === 'android') {
+    const alarmModule = NativeModules.PersistentAlarmModule;
+    if (!alarmModule || typeof alarmModule.syncAlarms !== 'function') {
+      throw new Error('Persistent Android alarm support is not available in this build.');
+    }
+    await alarmModule.syncAlarms(upcoming.map((item) => ({
+      id: item.id,
+      title: item.title,
+      timestamp: getScheduleDate(item).getTime(),
+    })));
+  }
 
   for (const item of upcoming) {
     const startsAt = getScheduleDate(item);
@@ -119,19 +139,21 @@ async function syncScheduleAlerts(schedule: ScheduleItem[], enabled: boolean) {
       });
     }
 
-    await Notifications.scheduleNotificationAsync({
-      identifier: `aio-${encodeURIComponent(item.id)}-start`,
-      content: {
-        ...baseContent,
-        title: 'It’s time',
-        categoryIdentifier: ALARM_CATEGORY_ID,
-      },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: startsAt,
-        channelId: CHANNEL_ID,
-      },
-    });
+    if (Platform.OS !== 'android') {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `aio-${encodeURIComponent(item.id)}-start`,
+        content: {
+          ...baseContent,
+          title: 'It’s time',
+          categoryIdentifier: ALARM_CATEGORY_ID,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: startsAt,
+          channelId: CHANNEL_ID,
+        },
+      });
+    }
   }
 }
 

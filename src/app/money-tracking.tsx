@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FundGoal, GoalGroup, GoalIconId, useAppData } from '@/components/app-data';
-import { ActionButton, AppLoading, AppStorageError, Card, EmptyState, formatMoney, Page, PageHeader, palette, ProgressBar, SectionTitle } from '@/components/app-ui';
+import { ActionButton, AppLoading, AppStorageError, Card, EmptyState, formatMoney, Page, PageHeader, palette, ProgressBar, SectionTitle, useThemedStyles } from '@/components/app-ui';
 
 const goalColors = ['#286B58', '#D3945C', '#7886A6', '#B66E76', '#839B5A'];
 const goalIcons = [
@@ -47,6 +47,7 @@ export default function MoneyTrackingScreen() {
     storageError,
     retryStorage,
   } = useAppData();
+  const styles = useThemedStyles(baseStyles);
   const [goalModal, setGoalModal] = useState(false);
   const [editingGoal, setEditingGoal] = useState<FundGoal | null>(null);
   const [goalAction, setGoalAction] = useState<FundGoal | null>(null);
@@ -556,7 +557,7 @@ export default function MoneyTrackingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   summaryCard: { gap: 12, padding: 18 },
   summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   summaryLabel: { color: palette.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.1 },

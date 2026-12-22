@@ -1,19 +1,18 @@
-import { ReactNode } from 'react';
+import { ReactNode, useMemo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAppData } from '@/components/app-data';
+import { applyThemeStyles, getThemePalette, palette } from '@/components/app-theme';
 
-export const palette = {
-  ink: '#102D23',
-  muted: '#687C70',
-  green: '#126343',
-  paleGreen: '#E4F1E8',
-  paper: '#F4F8F4',
-  white: '#FFFFFF',
-  line: '#DCE8DE',
-  mint: '#55E3A7',
-  orange: '#D3945C',
-  paleOrange: '#F8EEE3',
-  red: '#C4635D',
-};
+export { palette };
+
+export function useThemePalette() {
+  return getThemePalette(useAppData().theme);
+}
+
+export function useThemedStyles<T extends Record<string, object>>(baseStyles: T) {
+  const { theme } = useAppData();
+  return useMemo(() => applyThemeStyles(baseStyles, theme), [baseStyles, theme]);
+}
 
 const moneyFormatter = new Intl.NumberFormat('en-PH', {
   style: 'currency',
@@ -27,6 +26,7 @@ export function formatMoney(value: number) {
 }
 
 export function Page({ children }: { children: ReactNode }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.pageShell}>
       <View pointerEvents="none" style={styles.artwork}>
@@ -46,24 +46,31 @@ export function PageHeader({
   eyebrow,
   title,
   subtitle,
+  action,
 }: {
   eyebrow: string;
   title: string;
   subtitle: string;
+  action?: ReactNode;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.header}>
       <View style={styles.eyebrowPill}>
         <View style={styles.eyebrowDot} />
         <Text style={styles.eyebrow}>{eyebrow}</Text>
       </View>
-      <Text style={styles.title}>{title}</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{title}</Text>
+        {action}
+      </View>
       <Text style={styles.subtitle}>{subtitle}</Text>
     </View>
   );
 }
 
 export function AppLoading() {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.loading}>
       <View style={styles.loadingMark}>
@@ -75,6 +82,7 @@ export function AppLoading() {
 }
 
 export function AppStorageError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.storageError}>
       <View style={styles.loadingMark}>
@@ -88,6 +96,7 @@ export function AppStorageError({ message, onRetry }: { message: string; onRetry
 }
 
 export function Card({ children, style }: { children: ReactNode; style?: object }) {
+  const styles = useThemedStyles(baseStyles);
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
@@ -98,6 +107,7 @@ export function SectionTitle({
   title: string;
   action?: ReactNode;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.sectionTitle}>
       <Text style={styles.sectionHeading}>{title}</Text>
@@ -117,6 +127,7 @@ export function ActionButton({
   secondary?: boolean;
   compact?: boolean;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <Pressable
       onPress={onPress}
@@ -138,6 +149,7 @@ export function ProgressBar({
   value: number;
   color?: string;
 }) {
+  const styles = useThemedStyles(baseStyles);
   const percentage = Math.max(0, Math.min(100, value));
   return (
     <View style={styles.progressTrack}>
@@ -147,6 +159,7 @@ export function ProgressBar({
 }
 
 export function EmptyState({ title, body }: { title: string; body: string }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.emptyState}>
       <Text style={styles.emptyTitle}>{title}</Text>
@@ -155,7 +168,7 @@ export function EmptyState({ title, body }: { title: string; body: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   pageShell: { flex: 1, backgroundColor: palette.paper },
   artwork: {
     position: 'absolute',
@@ -196,6 +209,7 @@ const styles = StyleSheet.create({
   },
   eyebrowDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: palette.green },
   eyebrow: { color: palette.green, fontSize: 9, fontWeight: '800', letterSpacing: 1.4 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   title: { color: palette.ink, fontSize: 27, lineHeight: 33, fontWeight: '800', letterSpacing: -0.5 },
   subtitle: { color: palette.muted, fontSize: 12, lineHeight: 18 },
   card: {
