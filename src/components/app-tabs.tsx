@@ -28,8 +28,9 @@ export default function AppTabs() {
 
   return (
     <Tabs>
-      {navigationBar(wide, insets.bottom, styles, editingNote)}
+      {wide ? navigationBar(wide, insets.bottom, styles, editingNote) : null}
       <TabSlot style={styles.slot} />
+      {!wide ? navigationBar(wide, insets.bottom, styles, editingNote) : null}
     </Tabs>
   );
 }
